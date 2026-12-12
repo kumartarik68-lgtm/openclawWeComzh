@@ -363,7 +363,7 @@ export function renderApp(state: AppViewState) {
             </div>
           <div class="page-meta">
             ${state.lastError ? html`<div class="pill danger">${state.lastError}</div>` : nothing}
-            ${isChat ? renderChatControls(state) : nothing}
+            ${isChat ? renderChatControls(state, state.agentsList) : nothing}
           </div>
         </section>
 

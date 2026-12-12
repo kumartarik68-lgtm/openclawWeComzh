@@ -1,6 +1,7 @@
 import { html } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { t } from "../i18n/index.ts";
+import { parseAgentSessionKey } from "../../../src/sessions/session-key-utils.js";
 import { refreshChat } from "./app-chat.ts";
 import { syncUrlWithSessionKey } from "./app-settings.ts";
 import type { AppViewState } from "./app-view-state.ts";
@@ -10,7 +11,7 @@ import { icons } from "./icons.ts";
 import { iconForTab, pathForTab, titleForTab, type Tab } from "./navigation.ts";
 import type { ThemeTransitionContext } from "./theme-transition.ts";
 import type { ThemeMode } from "./theme.ts";
-import type { SessionsListResult } from "./types.ts";
+import type { AgentsListResult, SessionsListResult } from "./types.ts";
 
 type SessionDefaultsSnapshot = {
   mainSessionKey?: string;
@@ -122,7 +123,7 @@ function renderCronFilterIcon(hiddenCount: number) {
   `;
 }
 
-export function renderChatControls(state: AppViewState) {
+export function renderChatControls(state: AppViewState, agentsList?: AgentsListResult | null) {
   const mainSessionKey = resolveMainSessionKey(state.hello, state.sessionsResult);
   const hideCron = state.sessionsHideCron ?? true;
   const hiddenCronCount = hideCron
@@ -131,6 +132,7 @@ export function renderChatControls(state: AppViewState) {
   const sessionOptions = resolveSessionOptions(
     state.sessionKey,
     state.sessionsResult,
+    agentsList,
     mainSessionKey,
     hideCron,
   );
@@ -399,6 +401,7 @@ export function parseSessionKey(key: string): SessionKeyInfo {
 export function resolveSessionDisplayName(
   key: string,
   row?: SessionsListResult["sessions"][number],
+  agentsList?: AgentsListResult | null,
 ): string {
   const label = row?.label?.trim() || "";
   const displayName = row?.displayName?.trim() || "";
@@ -418,6 +421,22 @@ export function resolveSessionDisplayName(
   if (displayName && displayName !== key) {
     return applyTypedPrefix(displayName);
   }
+
+  // Try to get agent name from agents list for agent:agentId:main sessions
+  if (agentsList?.agents) {
+    const parsed = parseAgentSessionKey(key);
+    if (parsed && parsed.rest === "main") {
+      const agent = agentsList.agents.find((a) => a.id.toLowerCase() === parsed.agentId);
+      if (agent) {
+        // Use agent's name or identity name
+        const agentName = agent.identity?.name || agent.name;
+        if (agentName) {
+          return applyTypedPrefix(agentName);
+        }
+      }
+    }
+  }
+
   return fallbackName;
 }
 
@@ -445,6 +464,7 @@ function resolveSessionOptions(
   sessions: SessionsListResult | null,
   mainSessionKey?: string | null,
   hideCron = false,
+  agentsList?: AgentsListResult | null,
 ) {
   const seen = new Set<string>();
   const options: Array<{ key: string; displayName?: string }> = [];
@@ -457,7 +477,7 @@ function resolveSessionOptions(
     seen.add(mainSessionKey);
     options.push({
       key: mainSessionKey,
-      displayName: resolveSessionDisplayName(mainSessionKey, resolvedMain || undefined),
+      displayName: resolveSessionDisplayName(mainSessionKey, resolvedMain || undefined, agentsList),
     });
   }
 
@@ -467,7 +487,7 @@ function resolveSessionOptions(
     seen.add(sessionKey);
     options.push({
       key: sessionKey,
-      displayName: resolveSessionDisplayName(sessionKey, resolvedCurrent),
+      displayName: resolveSessionDisplayName(sessionKey, resolvedCurrent, agentsList),
     });
   }
 
@@ -478,7 +498,7 @@ function resolveSessionOptions(
         seen.add(s.key);
         options.push({
           key: s.key,
-          displayName: resolveSessionDisplayName(s.key, s),
+          displayName: resolveSessionDisplayName(s.key, s, agentsList),
         });
       }
     }
